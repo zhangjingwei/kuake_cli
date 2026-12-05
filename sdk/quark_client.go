@@ -270,11 +270,8 @@ func (qc *QuarkClient) makeRequest(method, urlOrEndpoint string, body io.Reader,
 
 	// 设置默认 headers（参考浏览器实际请求）
 	// 将 cookie map 转换为字符串格式: "key1=value1; key2=value2"
-	cookieParts := make([]string, 0, len(qc.cookies))
-	for k, v := range qc.cookies {
-		cookieParts = append(cookieParts, fmt.Sprintf("%s=%s", k, v))
-	}
-	req.Header.Set("Cookie", strings.Join(cookieParts, "; "))
+	// cookieHeader 内部持读锁并排序，见 cookie_rotation.go
+	req.Header.Set("Cookie", qc.cookieHeader())
 	req.Header.Set("Accept", "application/json, text/plain, */*")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
 	req.Header.Set("Cache-Control", "no-cache")
@@ -320,6 +317,10 @@ func (qc *QuarkClient) makeRequest(method, urlOrEndpoint string, body io.Reader,
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer resp.Body.Close()
+
+	// 服务端可能随响应轮换 __puus（会话凭证）。先合并再读 body，
+	// 这样即使下面的解析失败，新凭证也不会丢。
+	qc.mergeResponseCookies(resp)
 
 	// 读取响应体
 	bodyBytes, err := io.ReadAll(resp.Body)
@@ -461,12 +462,8 @@ func (qc *QuarkClient) newRequestWithHeaders(method, url string, body io.Reader,
 
 // setDefaultAPIHeaders 设置默认的 API 请求头部
 func (qc *QuarkClient) setDefaultAPIHeaders(req *http.Request) {
-	// 将 cookie map 转换为字符串格式
-	cookieParts := make([]string, 0, len(qc.cookies))
-	for k, v := range qc.cookies {
-		cookieParts = append(cookieParts, fmt.Sprintf("%s=%s", k, v))
-	}
-	req.Header.Set("Cookie", strings.Join(cookieParts, "; "))
+	// cookieHeader 内部持读锁并排序，见 cookie_rotation.go
+	req.Header.Set("Cookie", qc.cookieHeader())
 	req.Header.Set("Accept", "application/json, text/plain, */*")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
 	req.Header.Set("Cache-Control", "no-cache")
