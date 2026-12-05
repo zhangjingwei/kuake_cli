@@ -7,6 +7,13 @@ const (
 	DRIVE_H_DOMAIN = "https://drive-h.quark.cn"  // save_share_file部分请求
 )
 
+// 会话状态
+const (
+	// CONFIG_ENDPOINT 低权限端点。请求它不会产生业务副作用，
+	// 且服务端会在请求缺少 __puus 时于响应中下发新值（见 RefreshPuus）。
+	CONFIG_ENDPOINT = "/1/clouddrive/config"
+)
+
 // 用户信息
 const (
 	USER_INFO   = "/account/info"

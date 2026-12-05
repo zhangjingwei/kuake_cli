@@ -2939,10 +2939,11 @@ func (qc *QuarkClient) warnDownloadCookieIncomplete() {
 	if !qc.Debug {
 		return
 	}
-	if len(qc.cookies) != 1 {
+	snapshot := qc.CookieSnapshot()
+	if len(snapshot) != 1 {
 		return
 	}
-	if _, ok := qc.cookies["__pus"]; !ok {
+	if _, ok := snapshot["__pus"]; !ok {
 		return
 	}
 	fmt.Fprintf(os.Stderr, "[调试][DownloadFile] 提示: 当前配置仅含 __pus；带 callback 的下载 URL 会校验完整 Cookie。请从浏览器 pan.quark.cn 复制「整段」Cookie 写入 config 的 access_tokens（需含 _UP_*、tfstk、__puus 等），勿只保留 __pus。\n")
@@ -3093,17 +3094,11 @@ retryDownload:
 	req.Header.Set("Sec-Fetch-Dest", "iframe")
 	req.Header.Set("Sec-Fetch-User", "?1")
 	req.Header.Set("Upgrade-Insecure-Requests", "1")
-	keys := make([]string, 0, len(qc.cookies))
-	for k := range qc.cookies {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	cookieParts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		cookieParts = append(cookieParts, fmt.Sprintf("%s=%s", k, qc.cookies[k]))
-	}
-	if len(cookieParts) > 0 {
-		req.Header.Set("Cookie", strings.Join(cookieParts, "; "))
+	// 经由 cookieHeader 取值：它持读锁并已排序，见 cookie_rotation.go。
+	// 这里原本自己排序再拼，逻辑与 cookieHeader 重复，且直接读 qc.cookies
+	// 会与并发轮换形成数据竞争。
+	if header := qc.cookieHeader(); header != "" {
+		req.Header.Set("Cookie", header)
 	}
 	if resumeOffset > 0 {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", resumeOffset))

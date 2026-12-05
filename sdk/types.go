@@ -32,7 +32,13 @@ type QuarkClient struct {
 	failedTokens      map[int]bool  // 记录已失败的 token 索引
 	failedTokensMutex sync.RWMutex  // 失败 token 记录的锁
 	activeUploads     atomic.Int32  // 上传进行期间 >0：禁止自动切换 token（避免与并行分片并发读写 cookies）
-	Debug             bool          // 调试开关，控制是否输出调试信息
+	// cookiesMutex 保护 cookies 的读-改-写。服务端会随响应轮换 __puus，
+	// 而并行分片上传/下载会同时拼 Cookie 头，不加锁就是数据竞争。
+	cookiesMutex sync.RWMutex
+	// OnCookiesRotated 在服务端下发新的轮换字段后被调用，参数是完整快照。
+	// 为 nil 时不做任何事；调用方可用它把新 cookie 持久化（如写回 .env / credentials）。
+	OnCookiesRotated func(cookies map[string]string)
+	Debug            bool // 调试开关，控制是否输出调试信息
 }
 
 // QuarkFileInfo 夸克网盘文件信息
